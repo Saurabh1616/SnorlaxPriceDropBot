@@ -23,6 +23,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "• /settings — Language (EN/HI), Digest, Affiliate links\n"
             "• /export — Export your watchlist as CSV\n"
             "• /pause &lt;id&gt; | /resume &lt;id&gt; | /stop &lt;id&gt; — Control tracking\n"
+            "• /ping — Check bot latency &amp; uptime\n"
             "• /help — Show this message\n\n"
             "<b>Supported Sites:</b>\n"
             "Amazon.in, Flipkart, Meesho, Myntra, Ajio, Nykaa, Tata Cliq, Snapdeal + other Indian stores.\n\n"
@@ -91,7 +92,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "• /refresh — सभी प्रोडक्ट की कीमत अपडेट करें\n"
             "• /settings — भाषा (EN/HI), डाइजेस्ट, एफिलिएट\n"
             "• /export — वॉचलिस्ट CSV डाउनलोड करें\n"
-            "• /pause &lt;id&gt; | /resume &lt;id&gt; | /stop &lt;id&gt; — ट्रैकिंग कंट्रोल"
+            "• /pause &lt;id&gt; | /resume &lt;id&gt; | /stop &lt;id&gt; — ट्रैकिंग कंट्रोल\n"
+            "• /ping — बॉट की स्पीड (लैटेंसी) और अपटाइम जांचें"
         ),
         "forcesub_prompt": (
             "🚫 <b>एक्सेस प्रतिबंधित!</b>\n\n"

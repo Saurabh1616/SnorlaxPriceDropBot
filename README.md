@@ -39,6 +39,7 @@ A production-ready Telegram Price Drop Tracker & Smart Buying Advisor for major 
 | `/settings` | Toggle Language (EN/HI), Daily/Weekly Digest, and Affiliate tags |
 | `/export` | Export your watchlist as a CSV file |
 | `/pause <id>` / `/resume <id>` / `/stop <id>` | Control tracking for a specific watchlist item |
+| `/ping` | Check bot response latency & uptime |
 | `/help` | Full command reference & supported stores |
 | `/admin` / `/forcecheck` / `/broadcast` | Admin stats, manual scheduler run & broadcast (`ADMIN_IDS`) |
 
