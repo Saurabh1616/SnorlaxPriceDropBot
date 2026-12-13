@@ -8,10 +8,11 @@ import json
 import logging
 import signal
 import sys
+import time
 
 from aiohttp import web
 from telegram import BotCommand, Update
-from telegram.ext import Application, ApplicationBuilder
+from telegram.ext import Application, ApplicationBuilder, ContextTypes
 
 from bot.app_context import SERVICES_KEY, AppServices
 from bot.config import Settings, ensure_runtime_dirs, get_settings
@@ -24,6 +25,7 @@ from bot.services.rate_limiter import SlidingWindowRateLimiter
 from bot.services.scheduler import MonitoringScheduler
 
 log = logging.getLogger(__name__)
+BOOT_TIME = time.monotonic()
 
 
 def setup_logging(level: str, fmt: str) -> None:
@@ -31,14 +33,15 @@ def setup_logging(level: str, fmt: str) -> None:
     if fmt.lower() == "json":
         class JsonFormatter(logging.Formatter):
             def format(self, record: logging.LogRecord) -> str:
-                return json.dumps(
-                    {
-                        "time": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
-                        "level": record.levelname,
-                        "logger": record.name,
-                        "msg": record.getMessage(),
-                    }
-                )
+                payload: dict[str, object] = {
+                    "time": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
+                    "level": record.levelname,
+                    "logger": record.name,
+                    "msg": record.getMessage(),
+                }
+                if record.exc_info:
+                    payload["exc"] = self.formatException(record.exc_info)
+                return json.dumps(payload)
 
         handler = logging.StreamHandler(sys.stdout)
         handler.setFormatter(JsonFormatter())
@@ -51,7 +54,52 @@ def setup_logging(level: str, fmt: str) -> None:
         )
 
 
-def build_application(settings: Settings) -> Application:
+async def init_services(app: Application, settings: Settings, db: Database, price_service: PriceService, scrapers: ScraperRegistry, rate_limiter: SlidingWindowRateLimiter) -> None:
+    """Initialize DB tables, scheduler, and bot_data services (idempotent for both webhook and polling)."""
+    if SERVICES_KEY in app.bot_data:
+        return
+    if settings.auto_create_tables:
+        await db.create_tables()
+    scheduler = MonitoringScheduler(bot=app.bot, db=db, price_service=price_service, settings=settings)
+    app.bot_data[SERVICES_KEY] = AppServices(
+        settings=settings,
+        db=db,
+        scrapers=scrapers,
+        price_service=price_service,
+        rate_limiter=rate_limiter,
+        scheduler=scheduler,
+        started_at=BOOT_TIME,
+    )
+    scheduler.start()
+    try:
+        await app.bot.set_my_commands(
+            [
+                BotCommand("start", "Start & quick guide"),
+                BotCommand("check", "Analyze a product link or query"),
+                BotCommand("myproducts", "View & manage tracked products"),
+                BotCommand("refresh", "Refresh prices for tracked items"),
+                BotCommand("settings", "Language (EN/HI), Digest & Affiliate"),
+                BotCommand("export", "Export watchlist as CSV"),
+                BotCommand("ping", "Check bot latency & uptime"),
+                BotCommand("help", "Supported sites & commands"),
+            ]
+        )
+    except Exception as exc:
+        log.debug("Could not set bot commands: %s", exc)
+
+
+async def shutdown_services(app: Application, db: Database) -> None:
+    svc: AppServices | None = app.bot_data.pop(SERVICES_KEY, None)
+    if svc and svc.scheduler:
+        svc.scheduler.stop()
+    await db.dispose()
+
+
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    log.exception("Unhandled exception while processing update %s", update, exc_info=context.error)
+
+
+def build_application(settings: Settings) -> tuple[Application, Database, callable]:
     ensure_runtime_dirs()
     db = Database(settings.database_url)
     http_client = HttpClient(
@@ -64,57 +112,30 @@ def build_application(settings: Settings) -> Application:
     price_service = PriceService(db, scrapers, settings)
     rate_limiter = SlidingWindowRateLimiter(max_requests=settings.user_rate_limit_per_minute, window_seconds=60)
 
-    async def post_init(app: Application) -> None:
-        if settings.auto_create_tables:
-            await db.create_tables()
-        scheduler = MonitoringScheduler(bot=app.bot, db=db, price_service=price_service, settings=settings)
-        app.bot_data[SERVICES_KEY] = AppServices(
-            settings=settings,
-            db=db,
-            scrapers=scrapers,
-            price_service=price_service,
-            rate_limiter=rate_limiter,
-            scheduler=scheduler,
-        )
-        scheduler.start()
-        try:
-            await app.bot.set_my_commands(
-                [
-                    BotCommand("start", "Start & quick guide"),
-                    BotCommand("check", "Analyze a product link or query"),
-                    BotCommand("myproducts", "View & manage tracked products"),
-                    BotCommand("refresh", "Refresh prices for tracked items"),
-                    BotCommand("settings", "Language (EN/HI), Digest & Affiliate"),
-                    BotCommand("export", "Export watchlist as CSV"),
-                    BotCommand("help", "Supported sites & commands"),
-                ]
-            )
-        except Exception as exc:
-            log.debug("Could not set bot commands: %s", exc)
+    async def _init(app: Application) -> None:
+        await init_services(app, settings, db, price_service, scrapers, rate_limiter)
 
-    async def post_shutdown(app: Application) -> None:
-        svc: AppServices | None = app.bot_data.get(SERVICES_KEY)
-        if svc and svc.scheduler:
-            svc.scheduler.stop()
-        await db.dispose()
+    async def _shutdown(app: Application) -> None:
+        await shutdown_services(app, db)
 
     app = (
         ApplicationBuilder()
         .token(settings.bot_token)
-        .post_init(post_init)
-        .post_shutdown(post_shutdown)
+        .post_init(_init)
+        .post_shutdown(_shutdown)
         .build()
     )
+    app.add_error_handler(error_handler)
     for h in ALL_HANDLERS:
         app.add_handler(h)
-    return app
+    return app, db, _init
 
 
-async def run_webhook_server(app: Application, settings: Settings) -> None:
+async def run_webhook_server(app: Application, settings: Settings, init_fn, db: Database) -> None:
     """Run PTB inside an aiohttp HTTP server with /health and Telegram webhook endpoint."""
 
     async def health(_request: web.Request) -> web.Response:
-        return web.json_response({"status": "ok", "bot": settings.bot_name})
+        return web.json_response({"status": "ok", "bot": settings.bot_name, "uptime_s": round(time.monotonic() - BOOT_TIME, 1)})
 
     async def telegram_webhook(request: web.Request) -> web.Response:
         if settings.webhook_secret:
@@ -150,6 +171,7 @@ async def run_webhook_server(app: Application, settings: Settings) -> None:
     target_url = f"{settings.effective_webhook_url}{settings.normalized_webhook_path}"
     try:
         async with app:
+            await init_fn(app)
             await app.start()
             await site.start()
             await app.bot.set_webhook(
@@ -161,6 +183,7 @@ async def run_webhook_server(app: Application, settings: Settings) -> None:
             log.info("Webhook server listening on 0.0.0.0:%s -> %s", settings.port, target_url)
             await stop_event.wait()
             await app.stop()
+            await shutdown_services(app, db)
     finally:
         await runner.cleanup()
 
@@ -200,9 +223,9 @@ def main() -> None:
             return
         raise RuntimeError("BOT_TOKEN environment variable is required.")
 
-    app = build_application(settings)
+    app, db, init_fn = build_application(settings)
     if settings.effective_webhook_url:
-        asyncio.run(run_webhook_server(app, settings))
+        asyncio.run(run_webhook_server(app, settings, init_fn, db))
     else:
         log.info("Starting bot in polling mode...")
         app.run_polling(allowed_updates=Update.ALL_TYPES)

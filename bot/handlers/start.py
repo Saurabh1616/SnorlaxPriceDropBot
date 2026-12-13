@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import logging
+import time
 
 from telegram import Update
 from telegram.error import TelegramError
@@ -41,6 +42,26 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         t(user.language, "help"),
         parse_mode="HTML",
         disable_web_page_preview=True,
+    )
+
+
+async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    services = get_services(context)
+    msg = update.effective_message
+    if msg is None:
+        return
+    t0 = time.perf_counter()
+    sent = await msg.reply_text("🏓 Checking ping...")
+    latency_ms = (time.perf_counter() - t0) * 1000.0
+    uptime_s = max(0, int(time.monotonic() - services.started_at)) if services.started_at else 0
+    hrs, rem = divmod(uptime_s, 3600)
+    mins, secs = divmod(rem, 60)
+    await sent.edit_text(
+        "🏓 <b>Pong!</b>\n"
+        f"⚡ <b>Latency:</b> <code>{latency_ms:.0f} ms</code>\n"
+        f"⏱ <b>Uptime:</b> <code>{hrs}h {mins}m {secs}s</code>\n"
+        f"🤖 <b>Status:</b> Active &amp; Monitoring",
+        parse_mode="HTML",
     )
 
 
@@ -88,5 +109,6 @@ async def forcesub_retry_callback(update: Update, context: ContextTypes.DEFAULT_
 HANDLERS = [
     CommandHandler("start", start_cmd),
     CommandHandler("help", help_cmd),
+    CommandHandler("ping", ping_cmd),
     CallbackQueryHandler(forcesub_retry_callback, pattern=r"^fs:retry:"),
 ]

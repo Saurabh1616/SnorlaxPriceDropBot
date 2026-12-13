@@ -25,6 +25,7 @@ class AppServices:
     price_service: PriceService
     rate_limiter: SlidingWindowRateLimiter
     scheduler: MonitoringScheduler | None = None
+    started_at: float = 0.0
 
 
 SERVICES_KEY = "app_services"
