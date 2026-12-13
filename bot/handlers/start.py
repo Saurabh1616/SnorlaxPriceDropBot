@@ -1,0 +1,92 @@
+"""/start, /help, and Force-Sub Try Again callback handler."""
+
+from __future__ import annotations
+
+import html
+import logging
+
+from telegram import Update
+from telegram.error import TelegramError
+from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
+
+from bot.app_context import get_services
+from bot.handlers.common import load_user
+from bot.handlers.product import execute_product_url, execute_search_query
+from bot.i18n import t
+from bot.services.forcesub import consume_pending_forcesub, is_user_subscribed
+
+log = logging.getLogger(__name__)
+
+
+async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    services = get_services(context)
+    user = await load_user(services, update)
+    msg = update.effective_message
+    if msg is None:
+        return
+    await msg.reply_text(
+        t(user.language, "welcome", bot_name=html.escape(services.settings.bot_name)),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    services = get_services(context)
+    user = await load_user(services, update)
+    msg = update.effective_message
+    if msg is None:
+        return
+    await msg.reply_text(
+        t(user.language, "help"),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
+async def forcesub_retry_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None or not query.data:
+        return
+    services = get_services(context)
+    user = await load_user(services, update)
+
+    parts = query.data.split(":", 2)
+    if len(parts) != 3:
+        await query.answer()
+        return
+    token = parts[2]
+
+    ch_id = services.settings.channel_id.strip()
+    if ch_id and not await is_user_subscribed(context.bot, ch_id, query.from_user.id):
+        await query.answer(t(user.language, "forcesub_still_not_joined", channel=ch_id), show_alert=True)
+        return
+
+    pending = await consume_pending_forcesub(services.db, token, query.from_user.id)
+    if pending is None:
+        await query.answer("⌛ This button expired. Please send your link or query again.", show_alert=True)
+        return
+
+    await query.answer(t(user.language, "forcesub_verified"))
+    msg = query.message
+    if msg is None:
+        return
+
+    try:
+        await msg.edit_text(t(user.language, "forcesub_verified"), parse_mode="HTML")
+    except TelegramError:
+        pass
+
+    action_type = pending["action_type"]
+    payload = pending["payload"]
+    if action_type == "url":
+        await execute_product_url(services, msg, user, payload["url"], status_msg=msg)
+    elif action_type == "search":
+        await execute_search_query(services, context, msg, user, payload["query"], status_msg=msg)
+
+
+HANDLERS = [
+    CommandHandler("start", start_cmd),
+    CommandHandler("help", help_cmd),
+    CallbackQueryHandler(forcesub_retry_callback, pattern=r"^fs:retry:"),
+]

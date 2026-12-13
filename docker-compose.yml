@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pricebot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pricebot_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-pricebot}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pricebot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pricebot}:${POSTGRES_PASSWORD:-pricebot_secret}@postgres:5432/${POSTGRES_DB:-pricebot}
+      AUTO_CREATE_TABLES: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ./storage:/app/storage
+
+volumes:
+  pgdata:
