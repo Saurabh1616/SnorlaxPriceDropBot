@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from bot.handlers.common import extract_first_url, extract_non_url_text
 from bot.scrapers.amazon import AmazonScraper
 from bot.scrapers.base import ScraperBlockedError, parse_inr_price
 from bot.scrapers.flipkart import FlipkartScraper
@@ -117,3 +118,12 @@ async def test_http_client_detects_bot_challenge(monkeypatch):
     monkeypatch.setattr(client, "_raw_get", fake_raw_get)
     with pytest.raises(ScraperBlockedError):
         await client.get_text("https://www.amazon.in/dp/B000", use_cache=False)
+
+
+def test_extract_url_and_hint_from_share_text():
+    msg = (
+        "Samsung Galaxy Buds3 Pro Wireless Earbuds, Powered by Galaxy AI, IP57, "
+        "Active Noise Cancellation, Silver https://amzn.in/d/09zi8mpw"
+    )
+    assert extract_first_url(msg) == "https://amzn.in/d/09zi8mpw"
+    assert extract_non_url_text(msg) == "Samsung Galaxy Buds3 Pro Wireless Earbuds"

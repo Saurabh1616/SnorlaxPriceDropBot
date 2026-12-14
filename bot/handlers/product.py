@@ -17,6 +17,7 @@ from bot.database.repositories import TrackedItemRepository
 from bot.handlers.common import (
     enforce_forcesub,
     extract_first_url,
+    extract_non_url_text,
     is_group_admin_or_private,
     load_user,
     safe_edit_or_reply,
@@ -74,6 +75,8 @@ async def execute_product_url(
     user: User,
     url: str,
     *,
+    context: ContextTypes.DEFAULT_TYPE | None = None,
+    hint_text: str = "",
     variant_hint: str | None = None,
     status_msg: Message | None = None,
 ) -> None:
@@ -81,12 +84,15 @@ async def execute_product_url(
         status_msg = await message.reply_text(t(user.language, "analyzing"), parse_mode="HTML")
     try:
         product, analysis, _ = await services.price_service.fetch_and_record(url, variant_hint=variant_hint)
-    except (ScraperBlockedError, ProductNotFoundError) as exc:
-        log.info("Scrape failed for %s: %s", url, exc)
-        await safe_edit_or_reply(status_msg, t(user.language, "blocked_or_unavailable"))
-        return
-    except Exception as exc:
-        log.exception("Unexpected error fetching %s: %s", url, exc)
+    except (ScraperBlockedError, ProductNotFoundError, Exception) as exc:
+        log.warning("Scrape failed for %s (%s): %s", url, type(exc).__name__, exc)
+        if hint_text and context is not None and len(hint_text) >= 4:
+            await safe_edit_or_reply(
+                status_msg,
+                f"⚠️ Direct store link was blocked — searching Indian stores for <b>{html.escape(hint_text[:60])}</b>...",
+            )
+            await execute_search_query(services, context, message, user, hint_text, status_msg=status_msg)
+            return
         await safe_edit_or_reply(status_msg, t(user.language, "blocked_or_unavailable"))
         return
 
@@ -169,12 +175,14 @@ async def handle_text_or_check(update: Update, context: ContextTypes.DEFAULT_TYP
             await msg.reply_text("Usage: <code>/check https://www.amazon.in/dp/...</code> or <code>/check iPhone 16</code>", parse_mode="HTML")
             return
 
+    hint_text = extract_non_url_text(raw_text) if url else ""
+
     if not services.rate_limiter.allow(tg_user.id):
         await msg.reply_text(t(user.language, "rate_limited"))
         return
 
     action_type = "url" if url else "search"
-    payload = {"url": url} if url else {"query": raw_text}
+    payload = {"url": url, "hint_text": hint_text} if url else {"query": raw_text}
 
     allowed = await enforce_forcesub(
         services,
@@ -188,7 +196,7 @@ async def handle_text_or_check(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     if url:
-        await execute_product_url(services, msg, user, url)
+        await execute_product_url(services, msg, user, url, context=context, hint_text=hint_text)
     else:
         await execute_search_query(services, context, msg, user, raw_text)
 
@@ -243,7 +251,7 @@ async def search_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     await query.answer("Fetching product details...")
     await safe_edit_or_reply(query.message, t(user.language, "analyzing"))
-    await execute_product_url(services, query.message, user, url, status_msg=query.message)
+    await execute_product_url(services, query.message, user, url, context=context, status_msg=query.message)
 
 
 async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -147,8 +147,14 @@ class AmazonScraper(BaseScraper):
     async def fetch_product(self, url: str, variant_hint: str | None = None) -> ProductSnapshot:
         target = clean_url(url)
         host = urlparse(target).netloc.lower()
+        prefetched_html: str | None = None
+        prefetched_url: str | None = None
         if "amzn.in" in host or "amzn.to" in host:
-            target = await self.http.resolve_redirect(target)
+            try:
+                prefetched_url, prefetched_html = await self.http.get_text(target, referer="https://www.amazon.in/")
+                target = prefetched_url
+            except Exception:
+                target = await self.http.resolve_redirect(target)
 
         asin = self.extract_product_id(target)
         paapi_res = await self._try_paapi(asin)
@@ -156,7 +162,10 @@ class AmazonScraper(BaseScraper):
             return paapi_res
 
         canonical = f"https://www.amazon.in/dp/{asin}" if len(asin) == 10 and asin.isalnum() else target
-        final_url, html_text = await self.http.get_text(canonical, referer="https://www.amazon.in/")
+        if prefetched_html and prefetched_url and len(asin) == 10:
+            final_url, html_text = canonical, prefetched_html
+        else:
+            final_url, html_text = await self.http.get_text(canonical, referer="https://www.amazon.in/")
         soup = BeautifulSoup(html_text, "lxml")
 
         title_el = soup.select_one("#productTitle") or soup.select_one("h1#title span") or soup.select_one("meta[property='og:title']")

@@ -27,6 +27,19 @@ def extract_first_url(text: str) -> str | None:
     return m.group(0).rstrip(".,);]") if m else None
 
 
+def extract_non_url_text(text: str) -> str:
+    """Strip URLs and common share noise from a message to obtain a clean product search query."""
+    cleaned = URL_RE.sub(" ", text or "")
+    cleaned = re.sub(r"\b(check out|take a look at|on amazon|on flipkart)\b", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" -:|,.")
+    if "," in cleaned:
+        first_clause = cleaned.split(",", 1)[0].strip()
+        if len(first_clause.split()) >= 3:
+            cleaned = first_clause
+    words = cleaned.split()
+    return " ".join(words[:6]) if words else ""
+
+
 async def load_user(services: AppServices, update: Update) -> User:
     tg_user = update.effective_user
     assert tg_user is not None

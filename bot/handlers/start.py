@@ -101,7 +101,15 @@ async def forcesub_retry_callback(update: Update, context: ContextTypes.DEFAULT_
     action_type = pending["action_type"]
     payload = pending["payload"]
     if action_type == "url":
-        await execute_product_url(services, msg, user, payload["url"], status_msg=msg)
+        await execute_product_url(
+            services,
+            msg,
+            user,
+            payload["url"],
+            context=context,
+            hint_text=payload.get("hint_text", ""),
+            status_msg=msg,
+        )
     elif action_type == "search":
         await execute_search_query(services, context, msg, user, payload["query"], status_msg=msg)
 
