@@ -1,5 +1,9 @@
 # Snorlax Price Drop Bot (India)
 
+[![CI](https://github.com/Saurabh1616/SnorlaxPriceDropBot/actions/workflows/ci.yml/badge.svg)](https://github.com/Saurabh1616/SnorlaxPriceDropBot/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A production-ready Telegram Price Drop Tracker & Smart Buying Advisor for major Indian e-commerce stores — **Amazon.in, Flipkart, Meesho, Myntra, Ajio, Nykaa, Tata Cliq, Snapdeal**, plus modular Schema.org fallback for other Indian stores.
 
 ## Key Features
@@ -81,3 +85,9 @@ pip install -r requirements-dev.txt
 ruff check bot tests main.py
 pytest -v
 ```
+
+## Contributing & License
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request.
+
+Licensed under the [MIT License](LICENSE).
