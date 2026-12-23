@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" width="160" alt="Snorlax Price Drop Bot Logo" />
+</p>
+
 # Snorlax Price Drop Bot (India)
 
 [![CI](https://github.com/Saurabh1616/SnorlaxPriceDropBot/actions/workflows/ci.yml/badge.svg)](https://github.com/Saurabh1616/SnorlaxPriceDropBot/actions/workflows/ci.yml)
