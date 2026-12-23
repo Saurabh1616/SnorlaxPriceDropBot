@@ -11,7 +11,7 @@ import sys
 import time
 
 from aiohttp import web
-from telegram import BotCommand, Update
+from telegram import BotCommand, BotCommandScopeChat, Update
 from telegram.ext import Application, ApplicationBuilder, ContextTypes
 
 from bot.app_context import SERVICES_KEY, AppServices
@@ -71,21 +71,49 @@ async def init_services(app: Application, settings: Settings, db: Database, pric
         started_at=BOOT_TIME,
     )
     scheduler.start()
+    user_commands = [
+        BotCommand("start", "Main menu & quick start"),
+        BotCommand("check", "Analyze a product link or search"),
+        BotCommand("compare", "Compare prices across Indian stores"),
+        BotCommand("myproducts", "View & manage tracked products"),
+        BotCommand("refresh", "Refresh prices for tracked items"),
+        BotCommand("settings", "Language (EN/HI), Digest & Affiliate"),
+        BotCommand("export", "Export watchlist as CSV"),
+        BotCommand("about", "Bot details, privacy & stores"),
+        BotCommand("ping", "Check bot latency & uptime"),
+        BotCommand("help", "Supported sites & commands"),
+    ]
+    admin_commands = user_commands + [
+        BotCommand("admin", "Admin stats & diagnostics"),
+        BotCommand("forcecheck", "Run price check cycle now"),
+        BotCommand("broadcast", "Send announcement to all users"),
+    ]
     try:
-        await app.bot.set_my_commands(
-            [
-                BotCommand("start", "Start & quick guide"),
-                BotCommand("check", "Analyze a product link or query"),
-                BotCommand("myproducts", "View & manage tracked products"),
-                BotCommand("refresh", "Refresh prices for tracked items"),
-                BotCommand("settings", "Language (EN/HI), Digest & Affiliate"),
-                BotCommand("export", "Export watchlist as CSV"),
-                BotCommand("ping", "Check bot latency & uptime"),
-                BotCommand("help", "Supported sites & commands"),
-            ]
+        await app.bot.set_my_commands(user_commands)
+        for admin_id in settings.admin_ids:
+            try:
+                await app.bot.set_my_commands(admin_commands, scope=BotCommandScopeChat(admin_id))
+            except Exception:
+                pass
+        await app.bot.set_my_short_description(
+            "Track Indian e-commerce prices (Amazon.in, Flipkart, Meesho, Myntra, Ajio, Nykaa) with 30d charts & drop alerts."
+        )
+        await app.bot.set_my_description(
+            "🛒 Snorlax Price Tracker — Your Smart Indian Shopping Assistant\n\n"
+            "Send any product link or search query across Amazon.in, Flipkart, Meesho, Myntra, Ajio, Nykaa, Tata Cliq & Snapdeal.\n\n"
+            "✨ Features:\n"
+            "• 30-day Low / High / Average & Deal Score (0–10)\n"
+            "• Buy Now or Wait advice + 5-day drop probability\n"
+            "• PNG Price Charts, Deal Cards & Audio Summaries\n"
+            "• Target Price & % Drop instant Telegram alerts\n\n"
+            "Tap Start below to begin!"
+        )
+        await app.bot.set_my_short_description(
+            "Amazon.in, Flipkart, Meesho, Myntra आदि पर कीमतें ट्रैक करें और 30-दिन के चार्ट व प्राइस ड्रॉप अलर्ट पाएं।",
+            language_code="hi",
         )
     except Exception as exc:
-        log.debug("Could not set bot commands: %s", exc)
+        log.debug("Could not set bot profile metadata: %s", exc)
 
 
 async def shutdown_services(app: Application, db: Database) -> None:

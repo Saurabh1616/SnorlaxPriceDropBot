@@ -22,17 +22,22 @@ def _settings_text(lang: str, digest: str, affiliate: bool) -> str:
     )
 
 
-async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE, *, edit: bool = False) -> None:
     services = get_services(context)
     user = await load_user(services, update)
     msg = update.effective_message
     if msg is None:
         return
-    await msg.reply_text(
-        _settings_text(user.language, user.digest_frequency, user.affiliate_enabled),
-        parse_mode="HTML",
-        reply_markup=settings_keyboard(user.language, user.digest_frequency, user.affiliate_enabled),
-    )
+    text = _settings_text(user.language, user.digest_frequency, user.affiliate_enabled)
+    markup = settings_keyboard(user.language, user.digest_frequency, user.affiliate_enabled)
+    if edit:
+        await safe_edit_or_reply(msg, text, reply_markup=markup)
+    else:
+        await msg.reply_text(text, parse_mode="HTML", reply_markup=markup)
+
+
+async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await show_settings(update, context, edit=False)
 
 
 async def settings_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

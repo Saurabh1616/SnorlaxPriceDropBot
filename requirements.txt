@@ -16,3 +16,4 @@ pydantic-settings>=2.5.2
 python-dotenv>=1.0.1
 cachetools>=5.5.0
 tenacity>=9.0.0
+gTTS>=2.5.3

@@ -1,4 +1,4 @@
-"""Inline keyboard builders for product cards, alerts, variants, watchlist, and settings."""
+"""Inline keyboard builders for main menu, product cards, alerts, variants, watchlist, and settings."""
 
 from __future__ import annotations
 
@@ -10,6 +10,28 @@ from bot.database.models import AlertMode, Product, TrackedItem
 from bot.i18n import t
 from bot.scrapers.base import SearchHit
 from bot.services.analytics import format_inr
+
+
+def main_menu_keyboard(lang: str = "en") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(t(lang, "menu_watchlist"), callback_data="menu:watchlist"),
+                InlineKeyboardButton(t(lang, "menu_settings"), callback_data="menu:settings"),
+            ],
+            [
+                InlineKeyboardButton(t(lang, "menu_help"), callback_data="menu:help"),
+                InlineKeyboardButton(t(lang, "menu_about"), callback_data="menu:about"),
+            ],
+            [
+                InlineKeyboardButton(t(lang, "menu_ping"), callback_data="menu:ping"),
+            ],
+        ]
+    )
+
+
+def back_home_keyboard(lang: str = "en") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton(t(lang, "menu_back"), callback_data="menu:home")]])
 
 
 def product_action_keyboard(
@@ -41,6 +63,9 @@ def product_action_keyboard(
         ],
         [
             InlineKeyboardButton(t(lang, "btn_deal_card"), callback_data=f"tr:card:{product.id}"),
+            InlineKeyboardButton(t(lang, "btn_voice_summary"), callback_data=f"tr:voice:{product.id}"),
+        ],
+        [
             InlineKeyboardButton(t(lang, "btn_buy_now"), url=buy_url),
         ],
     ]
@@ -61,7 +86,7 @@ def product_action_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def target_alert_keyboard(product: Product) -> InlineKeyboardMarkup:
+def target_alert_keyboard(product: Product, lang: str = "en") -> InlineKeyboardMarkup:
     cur = product.current_price
     presets = [
         (round(cur * 0.95), "-5%"),
@@ -81,13 +106,13 @@ def target_alert_keyboard(product: Product) -> InlineKeyboardMarkup:
         [
             row1,
             row2,
-            [InlineKeyboardButton("✍️ Enter Custom ₹ Price", callback_data=f"tr:custom_target:{product.id}")],
-            [InlineKeyboardButton("⬅️ Back", callback_data=f"tr:back:{product.id}")],
+            [InlineKeyboardButton(t(lang, "btn_custom_target"), callback_data=f"tr:custom_target:{product.id}")],
+            [InlineKeyboardButton(t(lang, "btn_back"), callback_data=f"tr:back:{product.id}")],
         ]
     )
 
 
-def pct_alert_keyboard(product_id: int) -> InlineKeyboardMarkup:
+def pct_alert_keyboard(product_id: int, lang: str = "en") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
@@ -98,7 +123,7 @@ def pct_alert_keyboard(product_id: int) -> InlineKeyboardMarkup:
                 InlineKeyboardButton("📉 10% Drop", callback_data=f"tr:set_mode:{product_id}:{AlertMode.PERCENT_DROP.value}:10"),
                 InlineKeyboardButton("🔥 20% Drop", callback_data=f"tr:set_mode:{product_id}:{AlertMode.PERCENT_DROP.value}:20"),
             ],
-            [InlineKeyboardButton("⬅️ Back", callback_data=f"tr:back:{product_id}")],
+            [InlineKeyboardButton(t(lang, "btn_back"), callback_data=f"tr:back:{product_id}")],
         ]
     )
 
@@ -112,7 +137,7 @@ def search_results_keyboard(hits: list[SearchHit], token_map: list[str]) -> Inli
     return InlineKeyboardMarkup(rows)
 
 
-def watchlist_keyboard(items: list[TrackedItem]) -> InlineKeyboardMarkup:
+def watchlist_keyboard(items: list[TrackedItem], lang: str = "en") -> InlineKeyboardMarkup:
     rows = []
     for item in items[:10]:
         p = item.product
@@ -132,8 +157,8 @@ def watchlist_keyboard(items: list[TrackedItem]) -> InlineKeyboardMarkup:
         )
     rows.append(
         [
-            InlineKeyboardButton("🔄 Refresh All", callback_data="wl:refresh_all"),
-            InlineKeyboardButton("📤 Export CSV", callback_data="wl:export"),
+            InlineKeyboardButton(t(lang, "btn_refresh_all"), callback_data="wl:refresh_all"),
+            InlineKeyboardButton(t(lang, "btn_export_csv"), callback_data="wl:export"),
         ]
     )
     return InlineKeyboardMarkup(rows)
@@ -160,5 +185,6 @@ def settings_keyboard(lang: str, digest: str, affiliate: bool) -> InlineKeyboard
                     callback_data="st:aff",
                 )
             ],
+            [InlineKeyboardButton(t(lang, "menu_back"), callback_data="menu:home")],
         ]
     )

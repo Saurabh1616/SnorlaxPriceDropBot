@@ -20,12 +20,12 @@ from bot.services.analytics import analyze_price_history, format_inr
 log = logging.getLogger(__name__)
 
 
-async def _build_watchlist_text(services: AppServices, chat_id: int) -> tuple[str, list]:
+async def _build_watchlist_text(services: AppServices, chat_id: int, lang: str = "en") -> tuple[str, list]:
     async with services.db.session() as session:
         items = list(await TrackedItemRepository(session).list_for_chat(chat_id))
         if not items:
             return "", []
-        lines = [f"📋 <b>Tracked Products ({len(items)})</b>\n"]
+        lines = [t(lang, "watchlist_header", count=len(items))]
         prod_repo = ProductRepository(session)
         for item in items[:10]:
             p = item.product
@@ -42,21 +42,32 @@ async def _build_watchlist_text(services: AppServices, chat_id: int) -> tuple[st
                 f"  {status} · <b>{format_inr(p.current_price)}</b> (30d Low {format_inr(an.low_30d)}) · "
                 f"Score {an.deal_score}/10 · <i>{html.escape(rule)}</i>"
             )
-        lines.append("\nTap a product to inspect, ⏸/▶️ to pause/resume, or 🗑 to remove.")
+        lines.append(t(lang, "watchlist_footer"))
         return "\n".join(lines), items
 
 
-async def myproducts_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def show_watchlist(update: Update, context: ContextTypes.DEFAULT_TYPE, *, edit: bool = False) -> None:
     services = get_services(context)
     user = await load_user(services, update)
     msg = update.effective_message
     if msg is None:
         return
-    text, items = await _build_watchlist_text(services, msg.chat_id)
+    text, items = await _build_watchlist_text(services, msg.chat_id, lang=user.language)
     if not items:
-        await msg.reply_text(t(user.language, "empty_watchlist"), parse_mode="HTML")
+        if edit:
+            await safe_edit_or_reply(msg, t(user.language, "empty_watchlist"))
+        else:
+            await msg.reply_text(t(user.language, "empty_watchlist"), parse_mode="HTML")
         return
-    await msg.reply_text(text, parse_mode="HTML", reply_markup=watchlist_keyboard(items), disable_web_page_preview=True)
+    markup = watchlist_keyboard(items, lang=user.language)
+    if edit:
+        await safe_edit_or_reply(msg, text, reply_markup=markup)
+    else:
+        await msg.reply_text(text, parse_mode="HTML", reply_markup=markup, disable_web_page_preview=True)
+
+
+async def myproducts_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await show_watchlist(update, context, edit=False)
 
 
 async def export_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -121,11 +132,11 @@ async def refresh_all_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             ok += 1
         except Exception as exc:
             log.debug("Refresh failed for product %s: %s", item.product_id, exc)
-    text, new_items = await _build_watchlist_text(services, msg.chat_id)
+    text, new_items = await _build_watchlist_text(services, msg.chat_id, lang=user.language)
     await safe_edit_or_reply(
         status,
         f"✅ Refreshed {ok}/{len(items[:10])} products.\n\n{text}",
-        reply_markup=watchlist_keyboard(new_items) if new_items else None,
+        reply_markup=watchlist_keyboard(new_items, lang=user.language) if new_items else None,
     )
 
 
@@ -209,11 +220,11 @@ async def watchlist_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             except Exception:
                 pass
 
-    text, items = await _build_watchlist_text(services, query.message.chat_id)
+    text, items = await _build_watchlist_text(services, query.message.chat_id, lang=user.language)
     if not items:
         await safe_edit_or_reply(query.message, t(user.language, "empty_watchlist"))
         return
-    await safe_edit_or_reply(query.message, text, reply_markup=watchlist_keyboard(items))
+    await safe_edit_or_reply(query.message, text, reply_markup=watchlist_keyboard(items, lang=user.language))
 
 
 HANDLERS = [

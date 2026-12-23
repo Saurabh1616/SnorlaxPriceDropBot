@@ -32,6 +32,7 @@ from bot.keyboards.inline import (
 from bot.scrapers.base import ProductNotFoundError, ScraperBlockedError
 from bot.services.analytics import format_analysis_message, format_inr
 from bot.services.charts import render_deal_card, render_price_chart
+from bot.services.voice import render_voice_summary_mp3
 
 log = logging.getLogger(__name__)
 
@@ -316,7 +317,7 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             query.message,
             f"🎯 <b>Set Target Price Alert</b>\n📦 {html.escape(product.title[:80])}\n"
             f"Current: <b>{format_inr(product.current_price)}</b>\n\nChoose a target or enter custom ₹:",
-            reply_markup=target_alert_keyboard(product),
+            reply_markup=target_alert_keyboard(product, lang=user.language),
         )
 
     elif action == "set_target" and len(parts) > 3:
@@ -346,7 +347,7 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await safe_edit_or_reply(
             query.message,
             f"📉 <b>Choose Drop Alert Sensitivity</b>\n📦 {html.escape(product.title[:80])}",
-            reply_markup=pct_alert_keyboard(product.id),
+            reply_markup=pct_alert_keyboard(product.id, lang=user.language),
         )
 
     elif action == "set_mode" and len(parts) > 4:
@@ -393,6 +394,21 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             parse_mode="HTML",
         )
 
+    elif action == "voice":
+        await query.answer("🎙 Generating audio summary...")
+        try:
+            mp3_buf = await render_voice_summary_mp3(product, analysis, lang=user.language)
+            await query.message.reply_audio(
+                audio=mp3_buf,
+                title=product.title[:60],
+                performer="Snorlax Price Tracker",
+                caption=f"🎙 <b>Audio Deal Summary</b> — {format_inr(product.current_price)} ({analysis.recommendation_action})",
+                parse_mode="HTML",
+            )
+        except Exception as exc:
+            log.warning("Voice summary generation failed: %s", exc)
+            await query.message.reply_text("⚠️ Audio summary service is temporarily unavailable.")
+
     elif action == "compare":
         await query.answer("🔍 Checking other Indian stores...")
         short_q = " ".join(product.title.split()[:6])
@@ -434,8 +450,36 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await send_or_update_product_card(services, query.message, user, product, analysis, edit=True)
 
 
+async def compare_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    msg = update.effective_message
+    tg_user = update.effective_user
+    if msg is None or tg_user is None:
+        return
+    query_text = " ".join(context.args or []).strip()
+    if not query_text:
+        await msg.reply_text("Usage: <code>/compare iPhone 16 128GB</code>", parse_mode="HTML")
+        return
+    services = get_services(context)
+    user = await load_user(services, update)
+    if not services.rate_limiter.allow(tg_user.id):
+        await msg.reply_text(t(user.language, "rate_limited"))
+        return
+    allowed = await enforce_forcesub(
+        services,
+        update,
+        context,
+        user=user,
+        action_type="search",
+        payload={"query": query_text},
+    )
+    if not allowed:
+        return
+    await execute_search_query(services, context, msg, user, query_text)
+
+
 HANDLERS = [
     CommandHandler("check", handle_text_or_check),
+    CommandHandler("compare", compare_cmd),
     CallbackQueryHandler(search_pick_callback, pattern=r"^sr:pick:"),
     CallbackQueryHandler(product_callback, pattern=r"^tr:"),
     MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_or_check),

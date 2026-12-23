@@ -6,6 +6,10 @@
 
 A production-ready Telegram Price Drop Tracker & Smart Buying Advisor for major Indian e-commerce stores — **Amazon.in, Flipkart, Meesho, Myntra, Ajio, Nykaa, Tata Cliq, Snapdeal**, plus modular Schema.org fallback for other Indian stores.
 
+- **Live Bot**: [@PriceDrop08_AlertBot](https://t.me/PriceDrop08_AlertBot)
+- **Channel**: [@Snorlax08](https://t.me/Snorlax08)
+- **Health Endpoint**: `https://snorlax-price-drop-bot.onrender.com/health`
+
 ## Key Features
 
 1. **Instant Product Analysis (Link or Search Query)**
@@ -13,8 +17,8 @@ A production-ready Telegram Price Drop Tracker & Smart Buying Advisor for major 
    - **Deal Score (0–10)** + Deal Quality rating (`Excellent`, `Good`, `Average`, `Poor`)
    - **Should I buy now or wait?** recommendation with transparent reasoning
    - **3–7 Day Drop Probability** & prediction confidence using trend slope, range position, day-of-week effect, and the Indian festive/sale calendar (Republic Day, Prime Day, Freedom Sale, Great Indian Festival / Big Billion Days, Diwali, etc.)
-   - **Matplotlib PNG Price History Charts** & shareable **Deal Cards**
-   - **Cross-Platform Price Comparison** ("Compare Sites") & variant selection
+   - **Matplotlib PNG Price History Charts**, shareable **Deal Cards**, & **EN/HI Audio Summaries** (`gTTS`)
+   - **Cross-Platform Price Comparison** ("Compare Sites" / `/compare`) & variant selection
 
 2. **Real-Time Price Drop Alerts & Monitoring**
    - Alert rules: **Target Price (≤ ₹X)**, **% Drop (X%)**, **Significant Drop (≥5%)**, or **Any Drop**
@@ -36,13 +40,15 @@ A production-ready Telegram Price Drop Tracker & Smart Buying Advisor for major 
 
 | Command | Description |
 | :--- | :--- |
-| `/start` | Welcome message & quick start guide |
-| `/check <url or query>` | Analyze a product link or search across Indian stores |
+| `/start` | Interactive main menu & quick start guide |
+| `/check <url or query>` | Analyze a product link (or share text + link) or search |
+| `/compare <query>` | Compare prices across Amazon, Flipkart, Meesho, Myntra & Snapdeal |
 | `/myproducts` (`/watchlist`) | View & manage tracked products (Pause/Resume/Stop/Chart/Export) |
 | `/refresh` | Refresh live prices for your tracked products |
 | `/settings` | Toggle Language (EN/HI), Daily/Weekly Digest, and Affiliate tags |
 | `/export` | Export your watchlist as a CSV file |
 | `/pause <id>` / `/resume <id>` / `/stop <id>` | Control tracking for a specific watchlist item |
+| `/about` | Bot version, supported stores & privacy details |
 | `/ping` | Check bot response latency & uptime |
 | `/help` | Full command reference & supported stores |
 | `/admin` / `/forcecheck` / `/broadcast` | Admin stats, manual scheduler run & broadcast (`ADMIN_IDS`) |

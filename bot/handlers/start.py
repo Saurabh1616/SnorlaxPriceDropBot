@@ -1,4 +1,4 @@
-"""/start, /help, and Force-Sub Try Again callback handler."""
+"""/start, /help, /about, /ping, Main Menu router, and Force-Sub Try Again callback handler."""
 
 from __future__ import annotations
 
@@ -10,10 +10,14 @@ from telegram import Update
 from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
+from bot import __version__
 from bot.app_context import get_services
-from bot.handlers.common import load_user
+from bot.handlers import settings as settings_handlers
+from bot.handlers import watchlist as watchlist_handlers
+from bot.handlers.common import load_user, safe_edit_or_reply
 from bot.handlers.product import execute_product_url, execute_search_query
 from bot.i18n import t
+from bot.keyboards.inline import back_home_keyboard, main_menu_keyboard
 from bot.services.forcesub import consume_pending_forcesub, is_user_subscribed
 
 log = logging.getLogger(__name__)
@@ -28,6 +32,7 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await msg.reply_text(
         t(user.language, "welcome", bot_name=html.escape(services.settings.bot_name)),
         parse_mode="HTML",
+        reply_markup=main_menu_keyboard(user.language),
         disable_web_page_preview=True,
     )
 
@@ -41,6 +46,28 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await msg.reply_text(
         t(user.language, "help"),
         parse_mode="HTML",
+        reply_markup=back_home_keyboard(user.language),
+        disable_web_page_preview=True,
+    )
+
+
+async def about_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    services = get_services(context)
+    user = await load_user(services, update)
+    msg = update.effective_message
+    if msg is None:
+        return
+    channel_display = html.escape(services.settings.channel_id or "Disabled")
+    await msg.reply_text(
+        t(
+            user.language,
+            "about",
+            bot_name=html.escape(services.settings.bot_name),
+            version=__version__,
+            channel=channel_display,
+        ),
+        parse_mode="HTML",
+        reply_markup=back_home_keyboard(user.language),
         disable_web_page_preview=True,
     )
 
@@ -60,9 +87,51 @@ async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "🏓 <b>Pong!</b>\n"
         f"⚡ <b>Latency:</b> <code>{latency_ms:.0f} ms</code>\n"
         f"⏱ <b>Uptime:</b> <code>{hrs}h {mins}m {secs}s</code>\n"
-        f"🤖 <b>Status:</b> Active &amp; Monitoring",
+        "🤖 <b>Status:</b> Active &amp; Monitoring",
         parse_mode="HTML",
     )
+
+
+async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None or not query.data or query.message is None:
+        return
+    await query.answer()
+    services = get_services(context)
+    user = await load_user(services, update)
+    target = query.data.split(":", 1)[-1]
+
+    if target == "home":
+        await safe_edit_or_reply(
+            query.message,
+            t(user.language, "welcome", bot_name=html.escape(services.settings.bot_name)),
+            reply_markup=main_menu_keyboard(user.language),
+        )
+    elif target == "watchlist":
+        await watchlist_handlers.show_watchlist(update, context, edit=True)
+    elif target == "settings":
+        await settings_handlers.show_settings(update, context, edit=True)
+    elif target == "help":
+        await safe_edit_or_reply(
+            query.message,
+            t(user.language, "help"),
+            reply_markup=back_home_keyboard(user.language),
+        )
+    elif target == "about":
+        channel_display = html.escape(services.settings.channel_id or "Disabled")
+        await safe_edit_or_reply(
+            query.message,
+            t(
+                user.language,
+                "about",
+                bot_name=html.escape(services.settings.bot_name),
+                version=__version__,
+                channel=channel_display,
+            ),
+            reply_markup=back_home_keyboard(user.language),
+        )
+    elif target == "ping":
+        await ping_cmd(update, context)
 
 
 async def forcesub_retry_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -117,6 +186,8 @@ async def forcesub_retry_callback(update: Update, context: ContextTypes.DEFAULT_
 HANDLERS = [
     CommandHandler("start", start_cmd),
     CommandHandler("help", help_cmd),
+    CommandHandler("about", about_cmd),
     CommandHandler("ping", ping_cmd),
+    CallbackQueryHandler(menu_callback, pattern=r"^menu:"),
     CallbackQueryHandler(forcesub_retry_callback, pattern=r"^fs:retry:"),
 ]
